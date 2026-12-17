@@ -11,6 +11,25 @@
   tasks:
     - name: 証明書の安全な配布と反映
       block:
+        - name: 証明書格納用ディレクトリを作成
+          ansible.builtin.file:
+            path: "{{ cert_src_dir }}"
+            state: directory
+            mode: "0755"
+          delegate_to: localhost
+          become: false
+
+        - name: 検証用の自己署名証明書をコントローラー上に自動生成（存在しない場合のみ）
+          ansible.builtin.command: >
+            openssl req -x509 -nodes -days 365 -newkey rsa:2048
+            -keyout "{{ cert_src_dir }}/{{ inventory_hostname }}.key"
+            -out "{{ cert_src_dir }}/{{ inventory_hostname }}.crt"
+            -subj "/CN={{ inventory_hostname }}.local"
+          args:
+            creates: "{{ cert_src_dir }}/{{ inventory_hostname }}.crt"
+          delegate_to: localhost
+          become: false
+
         - name: 新しい証明書を配置（バックアップ取得・権限0644強制）
           ansible.builtin.copy:
             src: "{{ cert_src_dir }}/{{ inventory_hostname }}.crt"
