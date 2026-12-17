@@ -1,0 +1,43 @@
+services:
+  web01:
+    build: .
+    container_name: ansible-lab-web01
+    hostname: web01
+    ports:
+      - "2221:22"
+      - "8441:443"
+    restart: unless-stopped
+
+  web02:
+    build: .
+    container_name: ansible-lab-web02
+    hostname: web02
+    ports:
+      - "2222:22"
+      - "8442:443"
+    restart: unless-stopped
+
+  semaphore:
+    image: semaphoreui/semaphore:latest
+    container_name: ansible-lab-semaphore
+    ports:
+      - "3000:3000"
+    environment:
+      SEMAPHORE_DB_DIALECT: sqlite
+      SEMAPHORE_DB_HOST: /var/lib/semaphore/database.sqlite
+      SEMAPHORE_PLAYBOOK_PATH: /tmp/semaphore/
+      SEMAPHORE_ADMIN_PASSWORD: changeme
+      SEMAPHORE_ADMIN_NAME: Admin
+      SEMAPHORE_ADMIN_EMAIL: admin@example.local
+      SEMAPHORE_ADMIN: admin
+      SEMAPHORE_ACCESS_KEY_ENCRYPTION: "changeme_generate_with_openssl_rand_base64_32"
+    volumes:
+      - semaphore-data:/var/lib/semaphore
+      - ..:/repo:ro
+    depends_on:
+      - web01
+      - web02
+    restart: unless-stopped
+
+volumes:
+  semaphore-data:

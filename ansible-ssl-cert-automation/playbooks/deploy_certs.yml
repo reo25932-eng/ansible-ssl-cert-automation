@@ -1,0 +1,71 @@
+---
+- name: 安全なSSL証明書更新（自動バックアップ・構文チェック・自動ロールバック付き）
+  hosts: web_servers
+  become: true
+
+  vars:
+    cert_src_dir: "{{ playbook_dir }}/../files"
+    cert_dest: "/etc/ssl/certs/server.crt"
+    key_dest: "/etc/ssl/private/server.key"
+
+  tasks:
+    - name: 証明書の安全な配布と反映
+      block:
+        - name: 新しい証明書を配置（バックアップ取得・権限0644強制）
+          ansible.builtin.copy:
+            src: "{{ cert_src_dir }}/{{ inventory_hostname }}.crt"
+            dest: "{{ cert_dest }}"
+            owner: root
+            group: root
+            mode: "0644"
+            backup: true
+          register: cert_copy
+
+        - name: 新しい秘密鍵を配置（バックアップ取得・権限0600強制）
+          ansible.builtin.copy:
+            src: "{{ cert_src_dir }}/{{ inventory_hostname }}.key"
+            dest: "{{ key_dest }}"
+            owner: root
+            group: root
+            mode: "0600"
+            backup: true
+          register: key_copy
+
+        - name: Nginx設定ファイルの構文チェック
+          ansible.builtin.command: nginx -t
+          changed_when: false
+
+        - name: テスト通過後にNginxをリロード
+          ansible.builtin.service:
+            name: nginx
+            state: reloaded
+
+      rescue:
+        - name: 【自動復旧】バックアップから元の証明書を復元
+          ansible.builtin.copy:
+            src: "{{ cert_copy.backup_file }}"
+            dest: "{{ cert_dest }}"
+            owner: root
+            group: root
+            mode: "0644"
+            remote_src: true
+          when: cert_copy.backup_file is defined
+
+        - name: 【自動復旧】バックアップから元の秘密鍵を復元
+          ansible.builtin.copy:
+            src: "{{ key_copy.backup_file }}"
+            dest: "{{ key_dest }}"
+            owner: root
+            group: root
+            mode: "0600"
+            remote_src: true
+          when: key_copy.backup_file is defined
+
+        - name: 【自動復旧】Nginxをリロードして元状態へ復帰
+          ansible.builtin.service:
+            name: nginx
+            state: reloaded
+
+        - name: 更新失敗を明示的に通知して停止
+          ansible.builtin.fail:
+            msg: "{{ inventory_hostname }} の証明書更新に失敗したため、バックアップから自動切り戻しを実施しました。"
